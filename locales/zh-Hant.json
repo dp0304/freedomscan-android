@@ -1,0 +1,8 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "自由掃描使用相機掃描文件。除非你另行選擇，照片只留在這台裝置上。",
+    "NSPhotoLibraryUsageDescription": "選擇照片來製作文件。",
+    "NSPhotoLibraryAddUsageDescription": "在你要求時，把掃描副本存到「照片」。",
+    "NSFaceIDUsageDescription": "開啟 App 鎖定時，用 Face ID 解鎖自由掃描。"
+  }
+}

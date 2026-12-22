@@ -1,0 +1,4 @@
+[submodule "freedomscan"]
+	path = freedomscan
+	url = https://github.com/dp0304/freedomscan.git
+	branch = main

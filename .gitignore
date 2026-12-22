@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+.expo/
+*.tsbuildinfo
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+# Expo prebuild output (generated native projects)
+/ios/
+/android/

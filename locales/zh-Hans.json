@@ -1,0 +1,8 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "自由扫描使用相机扫描文件。除非你另行选择，照片只留在这台设备上。",
+    "NSPhotoLibraryUsageDescription": "选择照片来生成文件。",
+    "NSPhotoLibraryAddUsageDescription": "在你要求时，把扫描副本存到“照片”。",
+    "NSFaceIDUsageDescription": "开启 App 锁定时，用 Face ID 解锁自由扫描。"
+  }
+}

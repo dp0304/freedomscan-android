@@ -1,0 +1,32 @@
+{
+  "extends": "./freedomscan/tsconfig.base.json",
+  "compilerOptions": {
+    "lib": [
+      "es2023",
+      "dom",
+      "dom.iterable"
+    ],
+    "jsx": "react-jsx",
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "customConditions": [
+      "react-native"
+    ],
+    "allowJs": false,
+    "types": []
+  },
+  "include": [
+    "app",
+    "src",
+    "expo-env.d.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "ios",
+    "android",
+    "test",
+    "metro.config.js",
+    "vitest.config.ts"
+  ]
+}

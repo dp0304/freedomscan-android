@@ -1,0 +1,29 @@
+# This app is the workspace root. The shared packages come from the freedomscan submodule
+# (https://github.com/dp0304/freedomscan); only the ones the app uses are listed.
+packages:
+  - "freedomscan/packages/schema"
+  - "freedomscan/packages/core"
+  - "freedomscan/packages/i18n"
+  - "freedomscan/packages/imaging"
+  - "freedomscan/packages/pdf"
+  - "freedomscan/packages/regions"
+  - "freedomscan/packages/sync"
+  - "freedomscan/packages/ui"
+
+# Flat node_modules (npm-style). Required for React Native / Expo.
+nodeLinker: hoisted
+
+# Unknown dependency build scripts only warn instead of failing the install.
+strictDepBuilds: false
+allowBuilds:
+  esbuild: true
+  sharp: true
+  "@parcel/watcher": true
+  unrs-resolver: true
+  protobufjs: true
+  msw: true
+
+# Expo SDK 58 pins react/react-dom 19.3.0; packages/ui must use the same React.
+overrides:
+  react: 19.3.0
+  react-dom: 19.3.0
