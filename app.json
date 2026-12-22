@@ -4,22 +4,12 @@
     "slug": "freedomscan",
     "scheme": "freedomscan",
     "version": "0.1.0",
+    "platforms": [
+      "android"
+    ],
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#000000",
-    "ios": {
-      "bundleIdentifier": "app.freedomscan",
-      "supportsTablet": true,
-      "infoPlist": {
-        "NSCameraUsageDescription": "Freedomscan uses the camera to scan documents. Photos stay on this device unless you choose otherwise.",
-        "NSPhotoLibraryUsageDescription": "Choose photos to turn into documents.",
-        "NSPhotoLibraryAddUsageDescription": "Save copies of your scans to Photos when you ask.",
-        "NSFaceIDUsageDescription": "Use Face ID to unlock Freedomscan when App Lock is on.",
-        "UIFileSharingEnabled": true,
-        "LSSupportsOpeningDocumentsInPlace": true,
-        "CFBundleAllowMixedLocalizations": true
-      }
-    },
     "android": {
       "package": "app.freedomscan",
       "permissions": [
