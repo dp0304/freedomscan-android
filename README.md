@@ -1,16 +1,18 @@
 # Freedomscan / 自由掃描 for Android
 
-The Freedomscan Android app, built with Expo SDK 58, React Native 0.88, TypeScript and
-expo-router. License: AGPL-3.0-only.
+A document scanner in which every feature is free and nearly everything runs on the phone: it finds and
+flattens the page, cleans it, reads its text, names and files it, turns it into PDF, Word, Excel or
+PowerPoint, and keeps plain files where you choose. No account, no ads, no analytics. License: AGPL-3.0-only.
 
-The shared libraries (`@freedomscan/schema`, `core`, `pdf`, `imaging`, `regions`, `i18n`, `sync`,
-`ui`) come from [dp0304/freedomscan](https://github.com/dp0304/freedomscan), included here as the git
-submodule `freedomscan/`. This repository is the pnpm workspace root, and those packages are
-workspace members, so they bundle from source.
+What works and what is missing: [status](https://github.com/dp0304/freedomscan/blob/main/docs/status.md).
 
-The iOS app is the same Expo codebase in its own repository,
-[freedomscan-ios](https://github.com/dp0304/freedomscan-ios). The two repositories share
-their first commits, so a fix can move across with cherry-pick:
+Built with Expo SDK 58, React Native 0.88, TypeScript and expo-router. The shared libraries come from
+[dp0304/freedomscan](https://github.com/dp0304/freedomscan), included here as the git submodule
+`freedomscan/`; this repository is the pnpm workspace root and those packages are workspace members.
+
+The iOS app is the same codebase in its own repository,
+[freedomscan-ios](https://github.com/dp0304/freedomscan-ios). The two share their first commits, so a fix can
+move across with cherry-pick:
 
 ```sh
 git remote add ios https://github.com/dp0304/freedomscan-ios.git
@@ -20,11 +22,14 @@ git cherry-pick <commit>
 
 ## Setup
 
-Requires Node ≥ 24 and pnpm 12.
+Node ≥ 24, pnpm 12, JDK 17 and the Android SDK (platform 37).
 
 ```sh
 git clone --recurse-submodules https://github.com/dp0304/freedomscan-android.git
+cd freedomscan-android
 pnpm install
+pnpm models      # 125 MB, not in git; 31 MB of it, the networks that read text, go into the app
+pnpm engine      # builds assets/engine from engine/src
 ```
 
 Cloned without `--recurse-submodules`? Run `git submodule update --init` first.
@@ -32,86 +37,128 @@ Cloned without `--recurse-submodules`? Run `git submodule update --init` first.
 ## Run
 
 ```sh
-npx expo run:android                          # needs Android Studio + SDK
-EXPO_PUBLIC_REGION=cn npx expo run:android    # China edition (consent first, CN storage/AI options)
+pnpm android                            # expo run:android
+EXPO_PUBLIC_REGION=cn pnpm android      # China edition (consent first, its own storage and AI choices)
 ```
 
-`EXPO_PUBLIC_REGION` is `intl-us` (default) or `cn`. The camera, fingerprint unlock and notifications need a
-development build on a real device. Expo Go does not have the native modules.
+`EXPO_PUBLIC_REGION` is `intl-us` (default) or `cn`. Expo Go lacks the native modules. A development build
+installs next to a released app as `app.freedomscan.dev`, with its own data (`plugins/with-dev-app.js`).
 
-Checks (no device needed):
+**`pnpm engine` has to run again** after every change in `engine/` or in a package the engine uses, before
+the app is reloaded or bundled.
+
+Checks, none of which needs a phone:
 
 ```sh
-pnpm typecheck   # app + tests
-pnpm test        # vitest, node environment
-pnpm build       # Hermes bundle for Android (expo export → dist/)
+pnpm typecheck   # app, engine and tests
+pnpm test        # vitest in Node, SQLite included
+pnpm build       # engine and Hermes bundle (dist/)
+node engine/test/closed.mjs [--webkit]   # tries every way out of the engine's pages: all have to be refused
 ```
 
-## Shared packages
+What `modules/fs-entry` shows to other apps and when `modules/fs-remind` rings has tests in Kotlin:
+`./gradlew :fs-entry:testDebugUnitTest :fs-remind:testDebugUnitTest` in `android/`.
 
-`freedomscan/` is pinned to one commit of dp0304/freedomscan. Change shared code there (not inside
-the submodule), push it, then move the pin here:
+`freedomscan://dev/seed`, `dev/bench`, `dev/camera`, `dev/stage`, `dev/inference` and `dev/docs` are screens for
+trying parts of the app on their own. They exist in development builds, and in release builds made with
+`EXPO_PUBLIC_DEV_TOOLS=1`.
 
-```sh
-git submodule update --remote freedomscan   # latest freedomscan main
-pnpm install                                # in case their dependencies changed
-pnpm typecheck && pnpm test
-git commit -am "Update freedomscan"
-```
+## How it is built
 
-## Layout
+React Native draws the screens, keeps the library and gives orders. Heavy work is done elsewhere:
+
+| | |
+| --- | --- |
+| **Engine** (`engine/`) | A hidden WebView with worker threads. Pixels, PDF, Office files, templates, layout of read text, formulas and translation run there, because Hermes interprets such loops 6 to 13 times slower and would hold up the screen. The app calls `engine.call("task", params, { lane, signal, onProgress })`; files go in and out as files. Tasks are listed in `engine/src/registry.ts`, parts are loaded when they are first needed. All pages in a WebView are closed to the network (`engine/page.mjs`): no file that is opened in them can load or send anything. |
+| **`modules/fs-camera`** | CameraX and a page finder in C++: live outline, hints, automatic shots, bar codes. |
+| **`modules/fs-inference`** | ONNX Runtime for the networks that read text, find faces and tell handwriting from print. |
+| **`modules/fs-share`** | ZIP files, folders of the phone, and the small web server behind 「傳到電腦」. |
+| **`modules/fs-entry`** | Ways into the app from outside: the menu on its icon, the Quick Settings tile, the widget for the home screen (scan, ID card, text, codes), and the library in the file picker of other apps. That last one is off while the app lock is on. |
+| **`modules/fs-place`** | Where the phone is, for stamps, evidence photos and codes with a place: from Android itself, not from Google's closed library, which `expo-location` would bring (it is left out of this app). Which answer to believe is decided in `src/lib/pictures/position.ts`. |
+| **`modules/fs-remind`** | Reminders: alarms of Android itself. `expo-notifications` is left out of this app, because it brings Google's push service. What was missed while the phone was off comes when it is switched on. |
+
+Everything that uses the network goes through one door, `src/native/net.ts`. In basic mode (China edition, privacy
+policy declined) it is shut: `src/lib/network.ts`. A test looks for other ways (`test/network.test.ts`).
+
+The page editor is a canvas in a WebView of its own (`packages/studio`, `src/native/stage.tsx`), so that what one
+sees and what is written into the PDF are drawn by the same code.
 
 | Path | What |
 | --- | --- |
-| `app/` | Routes (expo-router). `(tabs)`: Home, Documents, Scan (center button; long-press opens the mode menu), Tools, Me. Also `onboarding`, `camera` (dark UI, §12.6), `review` (§13.5), `crop`, `document/[id]`, `folder`, `smart/[id]`, `search`, `trash`, `tools/*`, `me/*`. |
-| `src/lib/` | Plain TypeScript with no React Native imports, unit-tested. Covers: onboarding state machine, home model, capture pipeline, OCR interface, document builder, library (repository interface with memory and SQLite implementations, file layout, folders, versions, trash), reminders, settings, i18n (app catalog plus formatting), tools registry, ID photo pipeline, export. |
-| `src/native/` | Expo adapters: files (expo-file-system), SQLite index, image loading and saving, platform (share, print, Photos, notifications, biometrics), the save flow, and tool helpers. |
-| `src/state/` | `AppProvider`: settings, i18n, region profile, library, app lock, reminder scheduling. |
-| `src/ui/` | Kit components on `@freedomscan/ui/tokens`, icons (SF Symbols / Material), toast. |
-| `test/` | Vitest suites. The library contract runs against both the memory repo and SQLite (`node:sqlite`). |
-| `freedomscan/` | Submodule: [dp0304/freedomscan](https://github.com/dp0304/freedomscan) (shared packages, server, web, docs). |
+| `app/` | Routes. `(tabs)`: Home, Documents, Scan, Toolbox, Me. `camera`, `review`, `crop`: a scan from photo to document. `document/[id]`: the viewer. `doc/[id]/*`: one tool, one document. `tools/*`: tools with a start of their own. `me/*`: settings, data cards, filing rules, backup, AI accounts. `news`, `requests`: what a server of one's own has to tell and to ask. |
+| `src/lib/` | Plain TypeScript without React Native, unit-tested: library, page states and versions, capture pipeline, list of all tools (`tools.ts`), settings, filing rules, sync bridge, texts in English, 繁體中文 and 简体中文. |
+| `src/native/` | The phone: engine client, documents (`docs.ts` is the API every screen uses), models, text recognition, sync, sharing. |
+| `src/state/`, `src/ui/` | Hooks and components. Pictures and icons come from `@freedomscan/ui/art`. `column.tsx` keeps text and buttons readable on tablets and unfolded phones, in both directions. |
+| `assets/models/` | Small networks that are part of the app. Larger ones are downloaded when a tool first needs them, after asking (`src/native/models.ts`). |
+| `plugins/` | What `expo prebuild` changes in the native project, a file each, with the reason at its top: the development app, files from other apps, servers at home without a certificate, hardware that is useful but not needed, and Google's ML Kit taken out. |
+| `assets/licences.bin` | What Me › Privacy › Open-source licences shows. `node scripts/licences.mjs` writes it after a build; run it when dependencies change. |
 
-The documents are ordinary files: `Documents/<Freedomscan|自由掃描|自由扫描>/<folder>/<name>.pdf`. Metadata is embedded in each PDF (XMP plus `document.json`). The system folder `.freedomscan/` holds thumbnails, versions, pending PDFs and trash. The SQLite index (`freedomscan-library.db`) lives in app-private storage and can be rebuilt.
+### Documents
 
-## What is real and what is a stand-in
+Ordinary files: `Documents/<Freedomscan|自由掃描|自由扫描>/<folder>/<name>.pdf`, with details inside the PDF (XMP and
+`document.json`). `.freedomscan/` next to them holds page pictures, page states, versions and trash. Edits never
+touch the original photo, and earlier versions can be brought back: the first one and the last 20. The index
+(`freedomscan-library.db`) can be rebuilt from the files. Android's own cloud backup is switched off for all of it.
 
-- Real, on device:
-  - capture pipeline (`@freedomscan/imaging`: detect, warp, filter, quality hints)
-  - library, versions, trash (30 days) and reminders
-  - PDF creation with embedded metadata (`@freedomscan/pdf`)
-  - images → PDF, merge, compress to size
-  - ID card front/back at actual size, ID photo (crop, background, checks)
-  - exam paper cleaning (Original and Blank kept as versions)
-  - export everything (ZIP via `@freedomscan/sync`)
-  - app lock, en / zh-Hant / zh-Hans
-- Cloud sync (§8.9) with WebDAV, 堅果雲, S3-compatible, Freedomscan Cloud and self-hosted:
-  - Uses `SyncEngine` from `@freedomscan/sync`, with `readDocumentId` from `@freedomscan/pdf`.
-  - `src/lib/sync/store.ts` is a `LocalStore` that keeps each record losslessly as a JSON row in SQLite. Files stay at their library paths. Bytes of new documents are staged in `.freedomscan/tmp/incoming/`, and remote renames move the local file.
-  - The repository records every document write in `sync_dirty` (crash-safe).
-  - `src/lib/sync/bridge.ts` turns those writes into records before each pass, then applies downloads, external edits, renames, deletes and conflict copies to the library afterwards.
-  - Sync runs on app foreground, after each saved capture, and from Settings › Storage › Sync now.
-  - Every document shows its state (local / syncing / synced / offline / conflict / failed). The conflict screen defaults to "Keep both".
-  - Credentials are kept in the keychain or keystore (expo-secure-store). The device stays the default storage, and sync only runs after you connect a target.
-- ID photo specs and the default paper size come from `@freedomscan/regions`. A small built-in list is used only if regions throws.
-- OCR: `OcrEngine` is an interface. The defaults are a mock engine and an optional sample engine (Settings › Sample OCR). TODO(native): ML Kit text recognition.
-- Faces: ID photos assume the face is inside the on-screen outline, and the app tells the user so. TODO(native): ML Kit face detection.
-- pdf.js is stubbed on native (`src/native/stubs/pdfjs-dist.js`, wired in `metro.config.js`) because Hermes cannot compile its `import(url)`. Page rasters come from the page images the library already stores. This works for every Freedomscan document. Foreign PDFs report "not available yet". The image codec is pure JS (`jpeg-js`), which is correct but slow on large pages.
-- Google Drive, Dropbox, OneDrive, Baidu, Aliyun and iCloud: the choice is remembered but shows "coming soon". The drives need expo-auth-session and client ids; iCloud needs native ubiquity containers.
-- Accounts, AI, family, packets, profile cards and sharing links show "coming soon".
-- WebDAV, S3 and Cloud sync are covered by tests with `MemoryProvider` (two devices: upload, download, rename, conflict). They have not been run against real servers from a phone.
+A scan, an edit or a form that was not finished is kept when Android closes the app, and is offered again
+(`src/lib/unfinished.ts`, `src/lib/edit-note.ts`).
 
-## Native TODOs
+### Names and folders
 
-- ML Kit document scanner, live edge detection and auto-capture
-- ML Kit OCR and face detection
-- PdfRenderer rasterizer and a native JPEG codec (or Skia) for the pdf `Rasterizer` / `ImageCodec` interfaces
-- Moving pixel work off the JS thread (worklets or native modules)
-- Share target, Quick Settings tile, lock-screen control (§8.10)
-- Contacts export for business cards
-- Drag-to-reorder pages
-- Exam touch-up brush
-- ID card watermark (needs a text renderer)
-- OAuth sign-in for Google Drive, Dropbox, OneDrive, Baidu and Aliyun (expo-auth-session); background sync (WorkManager)
+`@freedomscan/core` tells what a paper is, names it and says where it belongs. Filing rules of the user's own go
+first (`src/lib/rules.ts`): each paper is filed once, when it was read, and never out of a folder somebody
+chose by hand. After three moves of the same sort the app offers a rule. Papers in Korean, Cyrillic, Greek, Arabic,
+Hindi or Thai letters need a reader of their own, 8 to 13 MB each, downloaded after asking
+(`src/native/script-models.ts`).
 
-Note: if Gradle asks for `react-native-worklets` when you build, add the version that matches
-Expo SDK 58 with `npx expo install react-native-worklets`.
+### Forms
+
+`doc/[id]/fill` finds the blanks of a scan, a photo or a PDF (engine task on `@freedomscan/ocr/blanks`) and fills
+them in from a card of 我 → 我的資料卡. Rules, places on the page and the state of a form are shared with the web:
+`@freedomscan/core`, `…/core/cards`, `…/core/sheet`, `@freedomscan/studio/forms`. Cards are kept apart from
+the library (`src/native/card-store.ts`): not in the PDFs, not in the files beside them, not in a sync.
+
+### Sync
+
+WebDAV (NAS, Nextcloud, 堅果雲), S3-compatible storage and a Freedomscan server of one's own, which is signed in to
+with a code. The device stays the default; nothing is sent before a place was connected. `src/lib/sync/bridge.ts`
+queues every change of a document, hands it to `SyncEngine` of `@freedomscan/sync` and brings in what changed
+elsewhere, file by file while a pass runs. When both sides changed, both are kept. Credentials live in the Android
+keystore.
+
+Reminders and the mistake book go along, because they are part of the documents. The filing rules go along as well
+(`src/native/rules-server.ts`). Data cards, drafts and settings stay on the phone.
+
+With a server the app does a little more (`src/native/server-desk.ts`): it shows the server's news and what a connected
+AI wants to change, with the pages, and sends the answer; it tells the server the time zone and the language; and it reads
+papers that arrived there by link as photos, because the server itself can't. Nothing is pushed to the phone: it asks
+when it comes to the front and after each sync.
+
+### AI
+
+Tools that need a large model use the user's own key straight from the phone (Claude, OpenAI, Gemini, OpenRouter,
+DeepSeek, 通義, 智譜, Kimi, 豆包, SiliconFlow), a model on the user's own computer (Ollama, LM Studio) or any
+OpenAI-compatible address, or hand the page to an AI app that is installed. Without any of these, the offline part of a
+tool still works. Sensitive documents are never sent without a question.
+
+## What is not there yet
+
+- Tested on the emulator only. Camera, speed and memory on real phones are unknown.
+- Google Drive, OneDrive, Dropbox, Baidu and Aliyun need client IDs of their own; they are hidden until then.
+- Sync has run against our own server and a small WebDAV server on the same computer, and against simulated ones. No NAS,
+  Nextcloud, 堅果雲 or S3 service was tried.
+- The AI tools have run against a pretend service only.
+- No sync while the app is closed, so the news of a server come when the app is opened.
+- Links for others (share a document, ask somebody for papers), packets and the settings of a family are in the web app
+  only.
+
+## Shared packages
+
+`freedomscan/` is pinned to one commit. Change shared code in its own repository, push it, then move the pin:
+
+```sh
+git submodule update --remote freedomscan
+pnpm install && pnpm engine
+pnpm typecheck && pnpm test
+git commit -am "Update freedomscan"
+```
