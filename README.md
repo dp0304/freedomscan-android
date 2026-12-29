@@ -45,7 +45,8 @@ EXPO_PUBLIC_REGION=cn pnpm android      # China edition (consent first, its own 
 installs next to a released app as `app.freedomscan.dev`, with its own data (`plugins/with-dev-app.js`).
 
 **`pnpm engine` has to run again** after every change in `engine/` or in a package the engine uses, before
-the app is reloaded or bundled.
+the app is reloaded or bundled. Gradle does not notice when nothing but `assets/` has changed and packs the old files:
+`./gradlew :app:createBundleReleaseJsAndAssets --rerun assembleRelease`.
 
 Checks, none of which needs a phone:
 
