@@ -67,6 +67,7 @@
       "./plugins/with-dev-app",
       "./plugins/with-local-network",
       "./plugins/with-incoming",
+      "./plugins/with-google-redirect",
       "./plugins/with-optional-hardware",
       [
         "expo-splash-screen",

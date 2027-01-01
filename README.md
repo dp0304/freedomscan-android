@@ -2,7 +2,8 @@
 
 A document scanner in which every feature is free and nearly everything runs on the phone: it finds and
 flattens the page, cleans it, reads its text, names and files it, turns it into PDF, Word, Excel or
-PowerPoint, and keeps plain files where you choose. No account, no ads, no analytics. License: AGPL-3.0-only.
+PowerPoint, and keeps plain files where you choose. It works without signing in to anything; signing in with Google is
+optional and backs up to your own Google Drive. No ads, no analytics. License: AGPL-3.0-only.
 
 What works and what is missing: [status](https://github.com/dp0304/freedomscan/blob/main/docs/status.md).
 
@@ -64,6 +65,53 @@ What `modules/fs-entry` shows to other apps and when `modules/fs-remind` rings h
 trying parts of the app on their own. They exist in development builds, and in release builds made with
 `EXPO_PUBLIC_DEV_TOOLS=1`.
 
+### Google sign-in
+
+Signing in with Google is the only account the app itself offers, it is optional, and it does one thing: back up to the
+user's own Google Drive. It needs a **client ID**, and there is none in this repository. Whoever builds the app makes one
+in a Google Cloud project of their own (free, no billing account). Without it the app works as always and says on the
+Google page that this build isn't set up.
+
+In the [Google Cloud console](https://console.cloud.google.com/):
+
+1. Create a project. Use **one project for Android and iOS**: with the permission the app asks for, Google shows it only files
+   that were made by an app of the same project.
+2. *APIs & Services > Library*: enable the **Google Drive API**.
+3. *Google Auth Platform > Branding*: name of the app, support address, home page, link to a privacy policy.
+4. *Audience*: **External**. While it is in *Testing*, only the (up to 100) test users listed there can sign in, and every
+   sign-in **ends after 7 days**. *Publish app* ends both.
+5. *Data access*: add `https://www.googleapis.com/auth/drive.file` and nothing else. Google counts it as non-sensitive: no
+   security assessment, only the check of name and logo.
+6. *Clients > Create client > Android*, once for each app that is signed differently:
+
+   | | Package name | SHA-1 | Variable |
+   | --- | --- | --- | --- |
+   | Development build | `app.freedomscan.dev` | of `android/app/debug.keystore` | `EXPO_PUBLIC_GOOGLE_CLIENT_ID_ANDROID_DEV` |
+   | Release build | `app.freedomscan` | of your own release key; with Play App Signing, the one in the Play Console | `EXPO_PUBLIC_GOOGLE_CLIENT_ID_ANDROID` |
+
+   `keytool -list -v -keystore android/app/debug.keystore -storepass android` shows the SHA-1. A fork that changes the package
+   name enters its own. The debug key comes with React Native's template and **everybody has it**: a release signed with it
+   can be imitated, so never publish one or enter it for `app.freedomscan`.
+7. In each of these clients: *Advanced settings >* **Enable custom URI scheme**, and save. It is off at first, and Google then
+   says `Error 400: invalid_request`. It can take some minutes to count.
+8. Copy `.env.example` to `.env.local`, enter the IDs and build again.
+
+Google sends the browser back to `<package name>:/oauth2redirect` (`plugins/with-google-redirect.js`); there is no field for
+it in the console.
+
+**This way may close.** Google recommends its own sign-in library on Android and
+[writes](https://developers.google.com/identity/protocols/oauth2/native-app) that custom URI schemes are no longer supported
+there; the switch of step 7 is what still allows them. The library is closed and needs Google Play services, so it is not
+in this app. Should Google take the switch away, signing in on Android needs another answer; documents stay on the phone.
+
+No client secret is made or needed: the app uses the system's browser with PKCE (`src/lib/google/`, `src/native/google.ts`).
+The refresh token lies in the Android keystore and nowhere else. The library's folder is held by its id, and checked with every pass:
+after access was withdrawn and given again, Google doesn't show the app its older files any more, and a second folder of
+the same name must not be taken for the first (`src/lib/google/drive.ts`). "Stop syncing" withdraws the access, which signs
+out the same user's other devices, too.
+
+**Nobody has tried this against the real Google yet.** The tests use a pretended one (`test/helpers/google.ts`).
+
 ## How it is built
 
 React Native draws the screens, keeps the library and gives orders. Heavy work is done elsewhere:
@@ -91,7 +139,7 @@ sees and what is written into the PDF are drawn by the same code.
 | `src/native/` | The phone: engine client, documents (`docs.ts` is the API every screen uses), models, text recognition, sync, sharing. |
 | `src/state/`, `src/ui/` | Hooks and components. Pictures and icons come from `@freedomscan/ui/art`. `column.tsx` keeps text and buttons readable on tablets and unfolded phones, in both directions. |
 | `assets/models/` | Small networks that are part of the app. Larger ones are downloaded when a tool first needs them, after asking (`src/native/models.ts`). |
-| `plugins/` | What `expo prebuild` changes in the native project, a file each, with the reason at its top: the development app, files from other apps, servers at home without a certificate, hardware that is useful but not needed, and Google's ML Kit taken out. |
+| `plugins/` | What `expo prebuild` changes in the native project, a file each, with the reason at its top: the development app, files from other apps, servers at home without a certificate, the way back from Google's sign-in page, hardware that is useful but not needed, and Google's ML Kit taken out. |
 | `assets/licences.bin` | What Me › Privacy › Open-source licences shows. `node scripts/licences.mjs` writes it after a build; run it when dependencies change. |
 
 ### Documents
@@ -121,8 +169,8 @@ the library (`src/native/card-store.ts`): not in the PDFs, not in the files besi
 
 ### Sync
 
-WebDAV (NAS, Nextcloud, 堅果雲), S3-compatible storage and a Freedomscan server of one's own, which is signed in to
-with a code. The device stays the default; nothing is sent before a place was connected. `src/lib/sync/bridge.ts`
+Google Drive, by signing in with Google; and storage or a server people have themselves: WebDAV (NAS, Nextcloud, 堅果雲),
+S3-compatible storage and a Freedomscan server of one's own, which is signed in to with a code. The device stays the default; nothing is sent before a place was connected. `src/lib/sync/bridge.ts`
 queues every change of a document, hands it to `SyncEngine` of `@freedomscan/sync` and brings in what changed
 elsewhere, file by file while a pass runs. When both sides changed, both are kept. Credentials live in the Android
 keystore.
@@ -145,7 +193,8 @@ tool still works. Sensitive documents are never sent without a question.
 ## What is not there yet
 
 - Tested on the emulator only. Camera, speed and memory on real phones are unknown.
-- Google Drive, OneDrive, Dropbox, Baidu and Aliyun need client IDs of their own; they are hidden until then.
+- Google Drive needs a client ID (see [Google sign-in](#google-sign-in)) and has never been tried against the real Google.
+- OneDrive, Dropbox, Baidu and Aliyun need a sign-in of their own; they are hidden until then.
 - Sync has run against our own server and a small WebDAV server on the same computer, and against simulated ones. No NAS,
   Nextcloud, 堅果雲 or S3 service was tried.
 - The AI tools have run against a pretend service only.
