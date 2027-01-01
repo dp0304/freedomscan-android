@@ -30,7 +30,7 @@ internal object Rings {
   const val URL = "fs.remind.url"
   /** Android sorts notifications by channel, and shows its name in the system's settings. */
   private const val CHANNEL = "reminders"
-  private const val BLUE = 0xFF2E5BFF.toInt()
+  private const val GREEN = 0xFF2F6112.toInt()
 
   private fun file(context: Context) = AtomicFile(File(context.noBackupFilesDir, "reminders"))
 
@@ -89,7 +89,7 @@ internal object Rings {
     val app = context.packageManager.getLaunchIntentForPackage(context.packageName)?.putExtra(URL, r.url) ?: return
     val note = NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(R.drawable.fs_remind)
-      .setColor(BLUE)
+      .setColor(GREEN)
       .setContentTitle(r.title)
       .setContentText(words)
       .setStyle(NotificationCompat.BigTextStyle().bigText(words))
